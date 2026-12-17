@@ -6,16 +6,18 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.davidbrazuna.droidmentor.DroidMentorApp
-import com.davidbrazuna.droidmentor.data.remote.GeminiError
-import com.davidbrazuna.droidmentor.data.remote.GeminiResult
-import com.davidbrazuna.droidmentor.data.remote.GeminiService
-import com.davidbrazuna.droidmentor.data.remote.toContent
-import com.davidbrazuna.droidmentor.domain.Author
+import com.davidbrazuna.droidmentor.data.ChatRepository
+import com.davidbrazuna.droidmentor.domain.ChatError
 import com.davidbrazuna.droidmentor.domain.ChatMessage
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Everything the chat screen needs to draw itself. */
@@ -23,78 +25,77 @@ data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val input: String = "",
     val isSending: Boolean = false,
-    val error: String? = null,
+    val isOnline: Boolean = true,
+    val error: ChatError? = null,
 ) {
-    val canSend: Boolean get() = input.isNotBlank() && !isSending
+    val canSend: Boolean get() = input.isNotBlank() && !isSending && isOnline
 }
 
 class ChatViewModel(
-    private val geminiService: GeminiService,
+    private val repository: ChatRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ChatUiState())
-    val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+    private val conversationId = MutableStateFlow<Long?>(null)
+    private val input = MutableStateFlow("")
+    private val isSending = MutableStateFlow(false)
+    private val error = MutableStateFlow<ChatError?>(null)
+
+    init {
+        viewModelScope.launch {
+            conversationId.value = repository.getOrCreateConversation()
+        }
+    }
+
+    // Starts observing once the conversation is known; switches if the id ever changes
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val messages: Flow<List<ChatMessage>> = conversationId
+        .filterNotNull()
+        .flatMapLatest { id -> repository.observeMessages(id) }
+
+    // The screen state is the combination of the database, the network and local UI state
+    val uiState: StateFlow<ChatUiState> = combine(
+        messages, input, isSending, repository.isOnline, error,
+    ) { messages, input, isSending, isOnline, error ->
+        ChatUiState(messages, input, isSending, isOnline, error)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ChatUiState(),
+    )
 
     fun onInputChange(text: String) {
-        _uiState.update { it.copy(input = text) }
+        input.value = text
+        error.value = null
     }
 
     fun onSend() {
-        val current = _uiState.value
-        if (!current.canSend) return
+        val id = conversationId.value ?: return
+        val state = uiState.value
+        if (!state.canSend) return
 
-        val text = current.input.trim()
-        val userMessage = ChatMessage(author = Author.USER, text = text)
-        _uiState.update {
-            it.copy(messages = it.messages + userMessage, input = "", isSending = true, error = null)
-        }
+        val text = state.input.trim()
+        input.value = ""
+        isSending.value = true
+        error.value = null
 
         viewModelScope.launch {
-            // The API is stateless: send the whole conversation every time
-            val history = _uiState.value.messages.map { it.toContent() }
-            when (val result = geminiService.generate(history, SYSTEM_INSTRUCTION)) {
-                is GeminiResult.Success -> _uiState.update {
-                    it.copy(
-                        messages = it.messages + ChatMessage(author = Author.MENTOR, text = result.text),
-                        isSending = false,
-                    )
-                }
-                // On failure, remove the unanswered message and give the text back,
-                // so the user can retry and the history keeps alternating roles
-                is GeminiResult.Failure -> _uiState.update {
-                    it.copy(
-                        messages = it.messages - userMessage,
-                        input = text,
-                        isSending = false,
-                        error = result.error.toUserMessage(),
-                    )
-                }
+            // Messages reach the screen through the database Flow, not from this call
+            val failure = repository.sendMessage(id, text)
+            isSending.value = false
+            if (failure != null) {
+                error.value = failure
+                input.value = text // give the text back, so the user can retry
             }
         }
     }
 
     companion object {
-        private const val SYSTEM_INSTRUCTION =
-            "You are DroidMentor, a senior Android engineer and mentor. " +
-                "Give clear, practical advice on Android development best practices, " +
-                "with short Kotlin examples when useful."
-
         /** Builds the ViewModel with its dependencies from the Application (service locator). */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as DroidMentorApp
-                ChatViewModel(app.geminiService)
+                ChatViewModel(app.chatRepository)
             }
         }
     }
-}
-
-/** Maps each technical error to a message the user understands. */
-private fun GeminiError.toUserMessage(): String = when (this) {
-    GeminiError.NoNetwork -> "You're offline. Check your connection and try again."
-    GeminiError.InvalidApiKey -> "The API key is invalid. Check it in Settings."
-    GeminiError.RateLimited -> "Too many requests. Wait a moment and try again."
-    is GeminiError.ServerError -> "Gemini is having problems (error $code). Try again later."
-    GeminiError.Blocked -> "The reply was blocked. Try rephrasing your question."
-    is GeminiError.Unknown -> "Something went wrong. Try again."
 }

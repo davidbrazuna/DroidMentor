@@ -1,3 +1,16 @@
 <resources>
     <string name="app_name">DroidMentor</string>
+
+    <!-- Chat -->
+    <string name="chat_input_placeholder">Ask your Android mentor…</string>
+    <string name="chat_send">Send</string>
+    <string name="offline_banner">You\'re offline. You can read this conversation, but new messages are unavailable.</string>
+
+    <!-- Errors -->
+    <string name="error_offline">You\'re offline. Check your connection and try again.</string>
+    <string name="error_invalid_key">The API key is invalid. Check it in Settings.</string>
+    <string name="error_rate_limited">Too many requests. Wait a moment and try again.</string>
+    <string name="error_server">Gemini is having problems (error %1$d). Try again later.</string>
+    <string name="error_blocked">The reply was blocked. Try rephrasing your question.</string>
+    <string name="error_unknown">Something went wrong. Try again.</string>
 </resources>

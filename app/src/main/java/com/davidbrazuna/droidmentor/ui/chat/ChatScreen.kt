@@ -30,11 +30,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.davidbrazuna.droidmentor.R
 import com.davidbrazuna.droidmentor.domain.Author
+import com.davidbrazuna.droidmentor.domain.ChatError
 import com.davidbrazuna.droidmentor.domain.ChatMessage
 import com.davidbrazuna.droidmentor.ui.theme.DroidMentorTheme
 
@@ -93,9 +96,13 @@ fun ChatScreen(
                 }
             }
 
+            if (!uiState.isOnline) {
+                OfflineBanner()
+            }
+
             uiState.error?.let { error ->
                 Text(
-                    text = error,
+                    text = error.toMessage(),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -148,14 +155,40 @@ private fun ChatInput(
             value = input,
             onValueChange = onInputChange,
             modifier = Modifier.weight(1f),
-            placeholder = { Text("Ask your Android mentor...") },
+            placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
             enabled = enabled,
             maxLines = 5,
         )
         Button(onClick = onSend, enabled = canSend) {
-            Text("Send")
+            Text(stringResource(R.string.chat_send))
         }
     }
+}
+
+@Composable
+private fun OfflineBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = stringResource(R.string.offline_banner),
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/** Translates an app error into a localized message. */
+@Composable
+private fun ChatError.toMessage(): String = when (this) {
+    ChatError.Offline -> stringResource(R.string.error_offline)
+    ChatError.InvalidApiKey -> stringResource(R.string.error_invalid_key)
+    ChatError.RateLimited -> stringResource(R.string.error_rate_limited)
+    is ChatError.ServerError -> stringResource(R.string.error_server, code)
+    ChatError.Blocked -> stringResource(R.string.error_blocked)
+    ChatError.Unknown -> stringResource(R.string.error_unknown)
 }
 
 @Preview(showBackground = true)
@@ -184,7 +217,25 @@ private fun ChatScreenSendingWithErrorPreview() {
             uiState = ChatUiState(
                 messages = listOf(ChatMessage(Author.USER, "What is a coroutine?")),
                 isSending = true,
-                error = "Too many requests. Wait a moment and try again.",
+                error = ChatError.RateLimited,
+            ),
+            onInputChange = {},
+            onSend = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ChatScreenOfflinePreview() {
+    DroidMentorTheme {
+        ChatScreen(
+            uiState = ChatUiState(
+                messages = listOf(
+                    ChatMessage(Author.USER, "What is state hoisting?"),
+                    ChatMessage(Author.MENTOR, "Moving state up to the caller, so the composable becomes stateless."),
+                ),
+                isOnline = false,
             ),
             onInputChange = {},
             onSend = {},
