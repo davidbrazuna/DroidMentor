@@ -1,5 +1,6 @@
 <resources>
-    <string name="app_name">DroidMentor</string>
+    <!-- Brand name: the same in every language -->
+    <string name="app_name" translatable="false">DroidMentor</string>
 
     <!-- Chat -->
     <string name="chat_input_placeholder">Ask your Android mentor…</string>
