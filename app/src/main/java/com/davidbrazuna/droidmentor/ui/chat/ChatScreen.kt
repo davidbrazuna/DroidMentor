@@ -71,7 +71,7 @@ fun ChatScreen(
 
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text("DroidMentor") }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
     ) { innerPadding ->
         Column(
             modifier = Modifier

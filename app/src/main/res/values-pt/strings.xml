@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chat -->
+    <string name="chat_input_placeholder">Pergunta ao teu mentor de Android…</string>
+    <string name="chat_send">Enviar</string>
+    <string name="offline_banner">Sem ligação à internet. Podes ler esta conversa, mas não é possível enviar mensagens novas.</string>
+
+    <!-- Errors -->
+    <string name="error_offline">Sem ligação à internet. Verifica a ligação e tenta novamente.</string>
+    <string name="error_invalid_key">A chave da API é inválida. Verifica-a nas Definições.</string>
+    <string name="error_rate_limited">Demasiados pedidos. Aguarda um momento e tenta novamente.</string>
+    <string name="error_server">O Gemini está com problemas (erro %1$d). Tenta mais tarde.</string>
+    <string name="error_blocked">A resposta foi bloqueada. Tenta reformular a pergunta.</string>
+    <string name="error_unknown">Algo correu mal. Tenta novamente.</string>
+</resources>
